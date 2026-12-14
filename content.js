@@ -86,7 +86,6 @@ function showSentenceToast(previewText, actionCallback) {
 }
 
 function replaceSelectionInRichEditor(root, replacement) {
-  const beforeText = root.innerText;
   let ok = false;
 
   try {
@@ -95,7 +94,9 @@ function replaceSelectionInRichEditor(root, replacement) {
     ok = false;
   }
 
-  if (!ok || root.innerText === beforeText) {
+  // Só usa fallback de paste se execCommand realmente falhou (retornou false ou erro),
+  // pois editores como Lexical atualizam o DOM de forma assíncrona após insertText.
+  if (!ok) {
     try {
       const dt = new DataTransfer();
       dt.setData("text/plain", replacement);
