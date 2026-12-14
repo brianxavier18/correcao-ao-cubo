@@ -284,15 +284,15 @@ function tryInstantFixRich(root) {
   }
 }
 
-// Consulta gramatical completa via Service Worker (background.js)
-function checkGrammar(text) {
+// Consulta gramatical completa via Service Worker (background.js) com chave ciente do modo
+function checkGrammar(text, mode) {
   return new Promise((resolve) => {
     if (!text || text.trim().length < 4) {
       resolve(null);
       return;
     }
     try {
-      chrome.runtime.sendMessage({ type: "CHECK_GRAMMAR", text }, (response) => {
+      chrome.runtime.sendMessage({ type: "CHECK_GRAMMAR", text, mode }, (response) => {
         if (chrome.runtime.lastError || !response) {
           resolve(null);
           return;
@@ -436,16 +436,17 @@ function scheduleSentenceCheck(ctx) {
     const originalText = ctx.type === "standard" ? ctx.root.value : ctx.root.innerText;
     if (!originalText || originalText.trim().length < 4) return;
 
+    const activeMode = currentMode;
     // 1) Correção local imediata da frase (pipeline modular respeitando o modo formal/informal)
-    const locallyFixed = localDict.fixSentenceLocally(originalText, currentMode);
+    const locallyFixed = localDict.fixSentenceLocally(originalText, activeMode);
     if (locallyFixed !== originalText) {
       const preview = locallyFixed.replace(/\s+/g, " ").trim();
       showSentenceToast(preview, () => applyFullSentenceFix(ctx, locallyFixed, originalText));
     }
 
-    // 2) Refinamento gramatical completo via LanguageTool API (com backoff no background.js)
-    const matches = await checkGrammar(locallyFixed);
-    if (mySeq !== requestSeq) return;
+    // 2) Refinamento gramatical completo via LanguageTool API (com backoff e cache por modo no background.js)
+    const matches = await checkGrammar(locallyFixed, activeMode);
+    if (mySeq !== requestSeq || activeMode !== currentMode) return;
 
     const currentText = ctx.type === "standard" ? ctx.root.value : ctx.root.innerText;
     if (currentText !== originalText) return;

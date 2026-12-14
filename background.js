@@ -11,14 +11,16 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   if (!message || message.type !== "CHECK_GRAMMAR") return false;
 
   const text = typeof message.text === "string" ? message.text : "";
+  const mode = message.mode === "informal" ? "informal" : "formal";
   const trimmed = text.trim();
   if (trimmed.length < 4) {
     sendResponse({ matches: [] });
     return false;
   }
 
-  if (cache.has(trimmed)) {
-    sendResponse({ matches: cache.get(trimmed) });
+  const cacheKey = `${mode}:${trimmed}`;
+  if (cache.has(cacheKey)) {
+    sendResponse({ matches: cache.get(cacheKey) });
     return false;
   }
 
@@ -35,7 +37,10 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   params.append("text", text);
   params.append("language", "pt-BR");
   params.append("disabledRules", "WHITESPACE_RULE,UPPERCASE_SENTENCE_START");
-  params.append("disabledCategories", "REDUNDANCY");
+  params.append(
+    "disabledCategories",
+    mode === "informal" ? "REDUNDANCY,STYLE,COLLOQUIALISMS" : "REDUNDANCY"
+  );
 
   fetch("https://api.languagetool.org/v2/check", {
     method: "POST",
@@ -65,7 +70,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         const firstKey = cache.keys().next().value;
         cache.delete(firstKey);
       }
-      cache.set(trimmed, matches);
+      cache.set(cacheKey, matches);
       sendResponse({ matches });
     })
     .catch(() => {

@@ -2,6 +2,12 @@
 
 Todas as mudanças relevantes do **Correção ao Cubo** são registradas neste arquivo.
 
+## [1.7.0] - 2026-12-14
+### Adicionado
+- **`fixNomesProprios()` em `local-dict.js`:** lista curada de ~160 nomes próprios brasileiros inequívocos com capitalização e acentuação canônica (`bruna` → `Bruna`, `joao` → `João`, `leticia` → `Letícia`), ativa tanto na camada instantânea (`0ms`) quanto na frase completa, evitando falsos positivos com homônimos comuns (`rosa`, `leite`, `guerra`, `estrela`, `aurora`) e preservando `ALL CAPS` intencional (`BRUNA`).
+- **Cache ciente de modo no `background.js`:** separa entradas por `${mode}:${texto}` e ajusta `disabledCategories` do LanguageTool conforme o modo (`formal` vs `informal`), descartando respostas em voo se o usuário alternar o modo.
+- **Suíte de testes unitários expandida (`tests/rules.test.js`):** 51 cenários cobrindo todas as 10 funções puras, homônimos, nomes próprios, proteção de URLs/siglas/aspas/@menções/#hashtags, regressões reais e testes de `lookupWord`, integrada automaticamente ao `build.ps1`.
+
 ## [1.6.0] - 2026-12-14
 ### Adicionado
 - **Pipeline modular de 9 funções contextuais de português** em `local-dict.js` (`applyPortugueseRules(text, { mode })`):

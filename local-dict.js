@@ -742,10 +742,10 @@
   function fixCraseContextual(text) {
     let out = text;
     // Remoção de crase proibida antes de verbos no infinitivo, pronomes pessoais e masculinos clássicos
-    // (Usa (^|\s) em vez de \b porque 'à' não é caractere ASCII \w em regex JS)
-    out = out.replace(/(^|\s)à\s+([a-zà-öø-ÿ]+(?:ar|er|ir))\b/gi, "$1a $2");
-    out = out.replace(/(^|\s)à\s+(ela|ele|elas|eles|você|vocês|mim|nós|todos|todas|ninguém|alguém|cada|qualquer|isso|isto|aquilo)\b/gi, "$1a $2");
-    out = out.replace(/(^|\s)à\s+(prazo|pé|cavalo|bordo|sério|respeito|exemplo|tempo)\b/gi, "$1a $2");
+    // (Evita \b em torno de caracteres acentuados como 'à', 'é', 'ê', 'ó' em regex JS)
+    out = out.replace(/(^|\s)à\s+([a-zà-öø-ÿ]+(?:ar|er|ir))(?=$|[\s.,!?;:)])/gi, "$1a $2");
+    out = out.replace(/(^|\s)à\s+(ela|ele|elas|eles|você|vocês|mim|nós|todos|todas|ninguém|alguém|cada|qualquer|isso|isto|aquilo)(?=$|[\s.,!?;:)])/gi, "$1a $2");
+    out = out.replace(/(^|\s)à\s+(prazo|pé|cavalo|bordo|sério|respeito|exemplo|tempo)(?=$|[\s.,!?;:)])/gi, "$1a $2");
 
     // Crase obrigatória em locuções e destinos femininos frequentes
     const craseRules = [
@@ -806,6 +806,76 @@
     return out;
   }
 
+  // Nomes próprios brasileiros comuns e inequívocos (sem homônimos como rosa, aurora, celeste, lima, leite, guerra, estrela)
+  const PROPER_NAMES_RAW = {
+    "adriana": "Adriana", "adriano": "Adriano", "alan": "Alan", "allan": "Allan",
+    "alexandre": "Alexandre", "alice": "Alice", "aline": "Aline", "amanda": "Amanda",
+    "ana": "Ana", "andre": "André", "andré": "André", "andreia": "Andreia",
+    "antonio": "Antônio", "antônio": "Antônio", "arthur": "Arthur", "artur": "Artur",
+    "beatriz": "Beatriz", "benjamin": "Benjamin", "bernardo": "Bernardo", "bianca": "Bianca",
+    "breno": "Breno", "brian": "Brian", "bruna": "Bruna", "bruno": "Bruno", "bryan": "Bryan",
+    "caio": "Caio", "camila": "Camila", "carla": "Carla", "carlos": "Carlos",
+    "carolina": "Carolina", "caroline": "Caroline", "cecilia": "Cecília", "cecília": "Cecília",
+    "cintia": "Cíntia", "cíntia": "Cíntia", "claudia": "Cláudia", "cláudia": "Cláudia",
+    "claudio": "Cláudio", "cláudio": "Cláudio", "cristiano": "Cristiano", "cristina": "Cristina",
+    "daniel": "Daniel", "daniela": "Daniela", "danilo": "Danilo", "davi": "Davi",
+    "debora": "Débora", "débora": "Débora", "denise": "Denise", "diego": "Diego",
+    "diogo": "Diogo", "eduarda": "Eduarda", "eduardo": "Eduardo", "elaine": "Elaine",
+    "elisa": "Elisa", "elizabeth": "Elizabeth", "eloa": "Eloá", "eloá": "Eloá",
+    "enzo": "Enzo", "erick": "Erick", "estela": "Estela", "fabiana": "Fabiana",
+    "fabio": "Fábio", "fábio": "Fábio", "felipe": "Felipe", "fernanda": "Fernanda",
+    "fernando": "Fernando", "flavia": "Flávia", "flávia": "Flávia", "flavio": "Flávio",
+    "flávio": "Flávio", "francisco": "Francisco", "gabriel": "Gabriel", "gabriela": "Gabriela",
+    "giovana": "Giovana", "giovanna": "Giovanna", "guilherme": "Guilherme", "gustavo": "Gustavo",
+    "heitor": "Heitor", "helena": "Helena", "heloisa": "Heloísa", "heloísa": "Heloísa",
+    "henrique": "Henrique", "igor": "Igor", "ingrid": "Ingrid", "isabela": "Isabela",
+    "isabella": "Isabella", "isabelle": "Isabelle", "jessica": "Jéssica", "jéssica": "Jéssica",
+    "joao": "João", "joão": "João", "jonathan": "Jonathan", "jorge": "Jorge",
+    "jose": "José", "josé": "José", "julia": "Júlia", "júlia": "Júlia",
+    "juliana": "Juliana", "juliano": "Juliano", "kaio": "Kaio", "karina": "Karina",
+    "karine": "Karine", "kaua": "Kauã", "kauã": "Kauã", "kauan": "Kauan",
+    "larissa": "Larissa", "laura": "Laura", "leandro": "Leandro", "leonardo": "Leonardo",
+    "leticia": "Letícia", "letícia": "Letícia", "livia": "Lívia", "lívia": "Lívia",
+    "lorena": "Lorena", "lorenzo": "Lorenzo", "luan": "Luan", "luana": "Luana",
+    "lucas": "Lucas", "lucia": "Lúcia", "lúcia": "Lúcia", "luciana": "Luciana",
+    "luciano": "Luciano", "luis": "Luís", "luís": "Luís", "luisa": "Luísa",
+    "luísa": "Luísa", "luiz": "Luiz", "luiza": "Luiza", "maira": "Maíra",
+    "maíra": "Maíra", "manuela": "Manuela", "marcelo": "Marcelo", "marcia": "Márcia",
+    "márcia": "Márcia", "marcio": "Márcio", "márcio": "Márcio", "marcos": "Marcos",
+    "maria": "Maria", "mariana": "Mariana", "mateus": "Mateus", "matheus": "Matheus",
+    "mayara": "Mayara", "miguel": "Miguel", "milena": "Milena", "mirella": "Mirella",
+    "monica": "Mônica", "mônica": "Mônica", "murilo": "Murilo", "natalia": "Natália",
+    "natália": "Natália", "nicolas": "Nicolas", "nicole": "Nicole", "otavio": "Otávio",
+    "otávio": "Otávio", "patricia": "Patrícia", "patrícia": "Patrícia", "paula": "Paula",
+    "paulo": "Paulo", "pedro": "Pedro", "priscila": "Priscila", "rafael": "Rafael",
+    "rafaela": "Rafaela", "raissa": "Raíssa", "raíssa": "Raíssa", "raquel": "Raquel",
+    "rebeca": "Rebeca", "regina": "Regina", "renan": "Renan", "renata": "Renata",
+    "renato": "Renato", "ricardo": "Ricardo", "roberto": "Roberto", "rodrigo": "Rodrigo",
+    "ryan": "Ryan", "sabrina": "Sabrina", "samuel": "Samuel", "sandra": "Sandra",
+    "sara": "Sara", "sarah": "Sarah", "sergio": "Sérgio", "sérgio": "Sérgio",
+    "simone": "Simone", "sofia": "Sofia", "sonia": "Sônia", "sônia": "Sônia",
+    "sophia": "Sophia", "tamires": "Tamires", "tania": "Tânia", "tânia": "Tânia",
+    "tatiana": "Tatiana", "thais": "Thaís", "thaís": "Thaís", "theo": "Théo",
+    "théo": "Théo", "thiago": "Thiago", "tiago": "Tiago", "valentina": "Valentina",
+    "vanessa": "Vanessa", "victor": "Victor", "vinicius": "Vinícius", "vinícius": "Vinícius",
+    "vitor": "Vitor", "wagner": "Wagner", "yasmin": "Yasmin", "yuri": "Yuri"
+  };
+
+  const PROPER_NAMES = Object.create(null);
+  for (const [k, v] of Object.entries(PROPER_NAMES_RAW)) {
+    PROPER_NAMES[k] = v;
+  }
+
+  // 10. Capitalização e acentuação canônica de nomes próprios inequívocos
+  function fixNomesProprios(text) {
+    return text.replace(/(^|[\s.,!?;:()\[\]"'])([A-Za-zÀ-ÖØ-öø-ÿ]{3,})(?=$|[\s.,!?;:()\[\]"'])/g, (full, sep, word) => {
+      // Preserva ALL CAPS intencional
+      if (isAllCapsAcronym(word)) return full;
+      const canonical = PROPER_NAMES[word.toLowerCase()];
+      return canonical ? sep + canonical : full;
+    });
+  }
+
   // Palavras de gíria que só devem ser trocadas no modo formal (no modo informal são mantidas)
   const FORMAL_ONLY_SLANG = new Set([
     "blz", "vlw", "flw", "tmj", "pdc", "sussa", "suave", "daora", "maneiro",
@@ -823,10 +893,18 @@
 
   function lookupWordWithMode(word, mode = "formal") {
     if (!word || word.length < 1) return null;
+    if (isAllCapsAcronym(word)) return null;
     if (mode === "informal" && FORMAL_ONLY_SLANG.has(word.toLowerCase())) {
       return null;
     }
-    return lookupWord(word);
+    const dictFix = lookupWord(word);
+    if (dictFix) return dictFix;
+
+    // Capitalização instantânea (0ms) de nomes próprios inequívocos
+    const proper = PROPER_NAMES[word.toLowerCase()];
+    if (proper && proper !== word) return proper;
+
+    return null;
   }
 
   // Pipeline modular unificado
@@ -848,7 +926,9 @@
 
     // 2) Correção de palavras individuais (dicionário + fuzzy por consoantes, respeitando o modo)
     fixed = fixed.replace(/(^|[\s.,!?;:()\[\]"'])([A-Za-zÀ-ÖØ-öø-ÿ]+)(?=$|[\s.,!?;:()\[\]"'])/g, (full, sep, word) => {
-      return sep + (lookupWordWithMode(word, mode) || word);
+      const lower = word.toLowerCase();
+      if (mode === "informal" && FORMAL_ONLY_SLANG.has(lower)) return full;
+      return sep + (lookupWord(word) || word);
     });
 
     // 3) Regras contextuais comuns aos dois modos
@@ -856,7 +936,7 @@
     fixed = fixPorquesContextual(fixed);
     fixed = fixGenteENosConcordancia(fixed);
 
-    // 4) Regras exclusivas do modo formal
+    // 4) Regras exclusivas do modo formal (em ordem previsível após fixPorquesContextual)
     if (mode === "formal") {
       fixed = fixCraseContextual(fixed);
       fixed = fixRegenciaVerbalComum(fixed);
@@ -864,16 +944,19 @@
       fixed = fixPronomesRelativosEPosicao(fixed);
     }
 
-    // 5) Limpeza final de espaços e início de frase em minúscula (sem afetar tokens protegidos)
+    // 5) Limpeza final de espaços e início de frase em minúscula (antes de nomes próprios)
     fixed = fixed.replace(/ {2,}/g, " ");
     fixed = fixed.replace(/(^\s*|[.!?]\s+)([A-ZÀ-ÖØ-Þ])/g, (_, prefix, ch) => {
       return prefix + ch.toLowerCase();
     });
 
-    // 6) Restaura tokens protegidos
+    // 6) Nomes próprios inequívocos (sempre com inicial maiúscula, inclusive no início/meio/fim)
+    fixed = fixNomesProprios(fixed);
+
+    // 7) Restaura tokens protegidos (URLs, aspas, @menções, #hashtags, siglas)
     fixed = fixed.replace(/\u0000PROT(\d+)\u0000/g, (_, idx) => protectedTokens[Number(idx)]);
 
-    // 7) Pontuação final automática quando não termina em pontuação ou URL
+    // 8) Pontuação final automática quando não termina em pontuação ou URL
     if (fixed.length >= 4 && !/[.!?:;…]$/.test(fixed) && !/(https?:\/\/\S+|www\.\S+)$/.test(fixed)) {
       const looksQuestion = /^(por que|quem|qual|quais|quando|onde|aonde|quanto|quantos|como|será que|você pode|você consegue|poderia)\b/i.test(fixed);
       fixed += looksQuestion ? "?" : ".";
@@ -899,7 +982,8 @@
       fixCraseContextual,
       fixRegenciaVerbalComum,
       fixConcordanciaVerbalBasica,
-      fixPronomesRelativosEPosicao
+      fixPronomesRelativosEPosicao,
+      fixNomesProprios
     }
   };
 })(window);

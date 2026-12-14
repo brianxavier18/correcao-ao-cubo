@@ -9,7 +9,7 @@ Extensão **Manifest V3** para **Opera** (e navegadores baseados em Chromium) qu
 ## ✨ Funcionalidades
 
 - **Dois modos selecionáveis no popup (Formal vs Informal/Chat):** clique no ícone do cubo azul para alternar em tempo real entre **Modo Formal** (crase, regência, concordância, ênclise e formalização de gírias) e **Modo Informal** (ortografia, acentos, 4 porquês, `a gente` e pontuação sem engessar gírias leves).
-- **Pipeline modular de regras contextuais:** 9 funções puras cobrindo crase, os 4 porquês, regência verbal, concordância verbal, `onde`/`aonde`/`em que`, reduções da fala, `a gente`/`nós` e pontuação de chat.
+- **Pipeline modular de regras contextuais:** 10 funções puras cobrindo crase, os 4 porquês, regência verbal, concordância verbal, `onde`/`aonde`/`em que`, reduções da fala, `a gente`/`nós`, pontuação de chat e **nomes próprios inequívocos** (`bruna` → `Bruna`, `joao` → `João`, sem afetar homônimos como `rosa` ou `leite`).
 - **Correção gramatical profunda (`300ms`):** consulta a API do LanguageTool em segundo plano com `AbortController` (cancela requisições antigas imediatamente), cache em memória e timeout curto.
 - **Correção de frase completa com atalho `Ctrl` e `Desfazer`:** usa debounce adaptativo (`300ms` para frases curtas, `500ms` para frases longas), exibe **`Aplicar (Ctrl)`** (toque simples em `Ctrl`, sem conflitar com `Ctrl+C`/`Ctrl+V`) e oferece botão **`Desfazer`** logo após a aplicação.
 - **Proteção inteligente de tokens:** preserva URLs, e-mails, `@menções`, `#hashtags`, siglas em MAIÚSCULAS (`API`, `PDF`, `CNPJ`, `PIX`) e blocos de código (`<code>`/`<pre>`).
@@ -57,7 +57,7 @@ corretor-opera/
 ## 📦 Publicação na Opera Add-ons
 
 - **Nome:** Correção ao Cubo
-- **Versão:** `1.6.0`
+- **Versão:** `1.7.0`
 - **ID do Pacote:** `lmjogdfoceilkhgdkeiijocdkgdblfmn`
 - **Slug:** `correcao-ao-cubo`
 - **Categoria:** Productivity

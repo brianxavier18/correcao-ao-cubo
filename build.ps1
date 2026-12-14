@@ -21,6 +21,13 @@ if (Get-Command node -ErrorAction SilentlyContinue) {
       throw "Erro de sintaxe em $f"
     }
   }
+  $testFile = Join-Path $root "tests\rules.test.js"
+  if (Test-Path $testFile) {
+    & node $testFile
+    if ($LASTEXITCODE -ne 0) {
+      throw "Testes unitários falharam!"
+    }
+  }
 }
 
 $outName = "correcao-ao-cubo-v$version.zip"
