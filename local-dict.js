@@ -160,6 +160,16 @@
     "pe": "pé",
     "fe": "fé",
     "vo": "vou",
+    "vom": "vou",
+    "vmo": "vou",
+    "vamo": "vamos",
+    "vamu": "vamos",
+    "qro": "quero",
+    "kero": "quero",
+    "qria": "queria",
+    "to": "estou",
+    "ta": "está",
+    "ne": "né",
     "faze": "fazer",
     "preciso": "preciso",
     "comecar": "começar",
@@ -235,7 +245,7 @@
     "ctg": "contigo",
     "obg": "obrigado",
     "obgd": "obrigado",
-    "vlw": "valeu",
+    "vlw": "obrigado",
     "pfv": "por favor",
     "pfvr": "por favor",
     "qnd": "quando",
@@ -248,13 +258,38 @@
     "mtas": "muitas",
     "td": "tudo",
     "tds": "todos",
-    "blz": "beleza",
-    "flw": "falou",
-    "bjs": "beijos",
+    "blz": "combinado",
+    "flw": "até logo",
+    "tmj": "conte comigo",
+    "pdc": "compreendo",
+    "malz": "peço desculpas",
+    "mals": "peço desculpas",
+    "sussa": "tranquilo",
+    "suave": "tranquilo",
+    "daora": "excelente",
+    "maneiro": "excelente",
+    "zoado": "inadequado",
+    "zuado": "inadequado",
+    "paia": "inadequado",
+    "vacilo": "equívoco",
+    "bagulho": "assunto",
+    "ce": "você",
+    "cê": "você",
+    "ces": "vocês",
+    "cês": "vocês",
+    "bjs": "abraços",
     "abs": "abraços",
     "tava": "estava",
+    "tavam": "estavam",
     "tamo": "estamos",
     "nois": "nós",
+    "nóis": "nós",
+    "tô": "estou",
+    "tá": "está",
+    "pra": "para",
+    "pro": "para o",
+    "pros": "para os",
+    "pras": "para as",
     "concerteza": "com certeza",
     "derrepente": "de repente",
     "primiero": "primeiro",
@@ -345,27 +380,177 @@
     return replacement;
   }
 
+  // Palavras muito frequentes no dia a dia PT-BR para correção fuzzy por esqueleto de consoantes
+  // (resolve erros como "mensgam" -> "mensagem", "prblma" -> "problema", "smna" -> "semana")
+  const COMMON_WORDS = [
+    "mensagem", "mensagens", "semana", "semanas", "amanhã", "obrigado", "obrigada",
+    "problema", "problemas", "trabalho", "trabalhar", "trabalhando", "dinheiro",
+    "celular", "computador", "telefone", "importante", "diferente", "aconteceu",
+    "acontecendo", "conseguir", "consigo", "entender", "entendi", "responder",
+    "perguntar", "combinado", "tranquilo", "desculpa", "esperando", "chegando",
+    "mandando", "fazendo", "preciso", "precisando", "relatório", "horário",
+    "reunião", "escritório", "endereço", "número", "código", "página",
+    "vídeo", "áudio", "família", "história", "verdade", "certeza", "também",
+    "sempre", "depois", "agora", "quando", "quanto", "porque", "alguém",
+    "ninguém", "qualquer", "estamos", "estava", "querendo", "tentando",
+    "pensando", "falando", "olhando", "passando", "funcionando", "corrigir",
+    "correção", "extensão", "navegador", "internet", "documento", "arquivo",
+    "projeto", "sistema", "cliente", "empresa", "pedido", "entrega", "pagamento"
+  ];
+
+  function stripAccents(str) {
+    return str.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  }
+
+  function consonantSkeleton(str) {
+    return stripAccents(str).replace(/[aeiou]/g, "");
+  }
+
+  function damerauLevenshtein(a, b) {
+    const m = a.length;
+    const n = b.length;
+    const dp = Array.from({ length: m + 1 }, () => new Array(n + 1).fill(0));
+    for (let i = 0; i <= m; i++) dp[i][0] = i;
+    for (let j = 0; j <= n; j++) dp[0][j] = j;
+    for (let i = 1; i <= m; i++) {
+      for (let j = 1; j <= n; j++) {
+        const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+        dp[i][j] = Math.min(dp[i - 1][j] + 1, dp[i][j - 1] + 1, dp[i - 1][j - 1] + cost);
+        if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) {
+          dp[i][j] = Math.min(dp[i][j], dp[i - 2][j - 2] + cost);
+        }
+      }
+    }
+    return dp[m][n];
+  }
+
+  // Índice por esqueleto de consoantes (O(1))
+  const SKELETON_INDEX = Object.create(null);
+  const COMMON_SET = new Set();
+  for (const w of COMMON_WORDS) {
+    COMMON_SET.add(w.toLowerCase());
+    const sk = consonantSkeleton(w);
+    if (sk.length >= 3) {
+      if (!SKELETON_INDEX[sk]) SKELETON_INDEX[sk] = [];
+      SKELETON_INDEX[sk].push(w);
+    }
+  }
+
   function lookupWord(word) {
     if (!word || word.length < 2) return null;
     const lower = word.toLowerCase();
+    if (COMMON_SET.has(lower)) return null;
+
     const fixed = DICT[lower];
-    if (!fixed) return null;
-    const cased = matchCase(word, fixed);
-    return cased === word ? null : cased;
+    if (fixed) {
+      const cased = matchCase(word, fixed);
+      return cased === word ? null : cased;
+    }
+
+    // Fallback fuzzy seguro por esqueleto de consoantes exato (ex: "mensgam" -> "mensagem")
+    if (word.length >= 5) {
+      const sk = consonantSkeleton(word);
+      const candidates = SKELETON_INDEX[sk];
+      if (candidates && candidates.length > 0) {
+        const norm = stripAccents(word);
+        let best = null;
+        let bestDist = 3;
+        for (const cand of candidates) {
+          const dist = damerauLevenshtein(norm, stripAccents(cand));
+          if (dist > 0 && dist < bestDist) {
+            bestDist = dist;
+            best = cand;
+          }
+        }
+        if (best) {
+          const cased = matchCase(word, best);
+          return cased === word ? null : cased;
+        }
+      }
+    }
+
+    return null;
   }
+
+  // Regras de formalização (puxa gírias e expressões coloquiais para o português formal)
+  const FORMAL_PHRASE_RULES = [
+    [/\bcom\s+os\s+crias?\b/gi, "com meus colegas"],
+    [/\bos\s+crias?\b/gi, "meus colegas"],
+    [/\bcom\s+os\s+(manos|parças|parcas|chegados|brothers|bros)\b/gi, "com meus colegas"],
+    [/\bos\s+(manos|parças|parcas|chegados|brothers|bros)\b/gi, "meus colegas"],
+    [/\b(a\s+)?(rapaziada|galera|turma)\b/gi, "o pessoal"],
+    [/\b(meu\s+)?(mano|parça|parca|truta|bro|brother)\b/gi, "colega"],
+    [/\b(to|tô|estou)\s+ligado\b/gi, "estou ciente"],
+    [/\b(ta|tá|está)\s+ligado\b/gi, "está ciente"],
+    [/\btamo\s+junto\b/gi, "conte comigo"],
+    [/\bde\s+boas?\b/gi, "sem problemas"],
+    [/\bsem\s+ca[oô]\b/gi, "sem problemas"],
+    [/\bfoi\s+mal\b/gi, "peço desculpas"],
+    [/\bdesculpa\s+a[ií]\b/gi, "peço desculpas"],
+    [/\bpode\s+crer\b/gi, "compreendo"],
+    [/\bpd\s+crer\b/gi, "compreendo"],
+    [/\bj[aá]\s+[eé]\b/gi, "combinado"],
+    [/\bmanda\s+ver\b/gi, "pode prosseguir"],
+    [/\bdar\s+um\s+toque\b/gi, "avisar"],
+    [/\bdar\s+um\s+salve\b/gi, "entrar em contato"],
+    [/\bdar\s+uma\s+olhada\b/gi, "analisar"],
+    [/\bdar\s+um\s+pulo\b/gi, "comparecer rapidamente"],
+    [/\be\s+a[ií]\b/gi, "olá"],
+    [/\bfala\s+a[ií]\b/gi, "olá"],
+    [/\bshow\s+de\s+bola\b/gi, "excelente"],
+    [/\bda\s+hora\b/gi, "excelente"],
+    [/\btipo\s+assim\b/gi, "por exemplo"],
+    [/\bessa\s+parada\b/gi, "essa questão"],
+    [/\ba\s+parada\b/gi, "a questão"],
+    [/\b(valeu|beleza)\b/gi, (m) => (m.toLowerCase() === "valeu" ? "obrigado" : "combinado")],
+    [/\b(bora|partiu)\b/gi, "vamos"],
+    [/\b(massa|top|brabo)\b/gi, "excelente"],
+    [/\bnum\s+(sei|vou|vai|tem|d[aá]|posso|pode|quero|consigo|estou|est[aá])\b/gi, "não $1"],
+    [/\b(salve|opa)\b/gi, "olá"],
+    [/,?\s*\bn[eé]\b\s*$/gi, ", não é mesmo?"]
+  ];
 
   function fixSentenceLocally(text) {
     if (!text) return text;
-    // Corrige todas as palavras do dicionário na frase (incluindo a última sem espaço)
-    let fixed = text.replace(/[A-Za-zÀ-ÖØ-öø-ÿ]{2,}/g, (word) => {
+    let fixed = text.trim();
+    if (!fixed) return text;
+
+    // 1) Aplica regras de expressões formais primeiro (preserva contexto de frases como "to com os crias")
+    for (const [pattern, replacement] of FORMAL_PHRASE_RULES) {
+      fixed = fixed.replace(pattern, replacement);
+    }
+
+    // 2) Corrige palavras individuais (dicionário + fuzzy por esqueleto de consoantes)
+    fixed = fixed.replace(/[A-Za-zÀ-ÖØ-öø-ÿ]{2,}/g, (word) => {
       return lookupWord(word) || word;
     });
-    // Remove múltiplos espaços seguidos (preservando quebras de linha)
+
+    // 3) Correção contextual de tecla vizinha QWERTY ("cou"/"bou" antes de pronome/verbo -> "vou")
+    fixed = fixed.replace(/\b(cou|bou)\s+(te|me|lhe|mandar|manda|fazer|faze|ir|ver|falar|fala|enviar|envia|passar|ligar|olhar|tentar|dar|sair|voltar)\b/gi, (_, typo, next) => {
+      const rep = matchCase(typo, "vou");
+      return `${rep} ${next}`;
+    });
+
+    // 4) Regras contextuais seguras para infinitivo após verbos auxiliares/pronomes comuns
+    fixed = fixed.replace(/\b(vou|vai|vamos|pode|posso|quero|queria|preciso|te)\s+(manda|envia|faze|fala|olha|passa|liga|leva|busca|traze|compra|paga|resolve|mostra|ajuda)\b/gi, (_, aux, verb) => {
+      const fixVerb = verb.toLowerCase() === "traze" ? "trazer" : verb + "r";
+      return `${aux} ${fixVerb}`;
+    });
+
+    // 5) Remove múltiplos espaços seguidos
     fixed = fixed.replace(/ {2,}/g, " ");
-    // Capitaliza a primeira letra da frase e após ponto final / interrogação / exclamação
+
+    // 6) Capitaliza a primeira letra da frase e após pontuação final
     fixed = fixed.replace(/(^\s*|[.!?]\s+)([a-zà-öø-ÿ])/g, (_, prefix, ch) => {
       return prefix + ch.toUpperCase();
     });
+
+    // 7) Pontuação final formal automática quando a frase não termina em pontuação
+    if (fixed.length >= 4 && !/[.!?:;…]$/.test(fixed)) {
+      const looksQuestion = /^(quem|qual|quais|quando|onde|por que|quanto|quantos|como|será que|você pode|você consegue|poderia)\b/i.test(fixed);
+      fixed += looksQuestion ? "?" : ".";
+    }
+
     return fixed;
   }
 

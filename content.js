@@ -246,18 +246,86 @@ function checkGrammar(text) {
   });
 }
 
+function stripAccents(str) {
+  return str.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+}
+
+function editDistance(a, b) {
+  const m = a.length;
+  const n = b.length;
+  const dp = Array.from({ length: m + 1 }, () => new Array(n + 1).fill(0));
+  for (let i = 0; i <= m; i++) dp[i][0] = i;
+  for (let j = 0; j <= n; j++) dp[0][j] = j;
+  for (let i = 1; i <= m; i++) {
+    for (let j = 1; j <= n; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      dp[i][j] = Math.min(dp[i - 1][j] + 1, dp[i][j - 1] + 1, dp[i - 1][j - 1] + cost);
+    }
+  }
+  return dp[m][n];
+}
+
+function isSensibleMatch(originalSegment, replacement, match) {
+  if (!replacement || replacement === originalSegment) return false;
+
+  // Correção pura de acento, cedilha ou maiúscula/minúscula é sempre segura
+  const origNorm = stripAccents(originalSegment.trim());
+  const repNorm = stripAccents(replacement.trim());
+  if (origNorm === repNorm) return true;
+
+  const ruleId = (match.rule && match.rule.id) || "";
+  const categoryId = (match.rule && match.rule.category && match.rule.category.id) || "";
+  const isTypoRule =
+    categoryId === "TYPOS" ||
+    ruleId.includes("MORFOLOGIK") ||
+    ruleId.includes("HUNSPELL") ||
+    ruleId.includes("SPELLER");
+
+  if (isTypoRule) {
+    // Evita chutes absurdos em palavras curtas (ex: "cou" -> "com", "to" -> "do")
+    if (origNorm.length <= 3) return false;
+    // Evita trocar a primeira letra em palavras curtas (<= 4 letras) virando outra palavra
+    if (origNorm.length <= 4 && origNorm[0] !== repNorm[0]) return false;
+    // Se o Hunspell chutou uma palavra perdendo/trocando consoante numa palavra >= 5 letras
+    // (ex: "mensgam" -> "mengam"), exige esqueleto de consoantes igual ou distância 1 sem perder consoante
+    const origCons = origNorm.replace(/[aeiou]/g, "");
+    const repCons = repNorm.replace(/[aeiou]/g, "");
+    if (origCons !== repCons && editDistance(origNorm, repNorm) > 1) return false;
+    if (origCons.length >= 4 && repCons.length < origCons.length) return false;
+    // Exige similaridade mínima real
+    const maxDist = origNorm.length <= 5 ? 1 : 2;
+    if (editDistance(origNorm, repNorm) > maxDist) return false;
+  }
+
+  return true;
+}
+
 function applyMatchesToText(text, matches) {
   let corrected = text;
-  const validMatches = matches
-    .filter((m) => m.replacements && m.replacements.length > 0)
-    .sort((a, b) => b.offset - a.offset);
+  // Ordena por offset crescente primeiro para eliminar sobreposições com segurança
+  const sortedAsc = matches
+    .filter((m) => m.replacements && m.replacements.length > 0 && m.length > 0)
+    .sort((a, b) => a.offset - b.offset);
 
-  for (const match of validMatches) {
-    const replacement = match.replacements[0].value;
+  const nonOverlapping = [];
+  let lastEnd = -1;
+  for (const match of sortedAsc) {
+    if (match.offset < lastEnd) continue;
+    const origSeg = text.slice(match.offset, match.offset + match.length);
+    const chosen = match.replacements.find((r) => isSensibleMatch(origSeg, r.value, match));
+    if (!chosen) continue;
+
+    nonOverlapping.push({ offset: match.offset, length: match.length, value: chosen.value });
+    lastEnd = match.offset + match.length;
+  }
+
+  // Aplica de trás para frente para preservar índices
+  for (let i = nonOverlapping.length - 1; i >= 0; i--) {
+    const item = nonOverlapping[i];
     corrected =
-      corrected.slice(0, match.offset) +
-      replacement +
-      corrected.slice(match.offset + match.length);
+      corrected.slice(0, item.offset) +
+      item.value +
+      corrected.slice(item.offset + item.length);
   }
   return corrected;
 }

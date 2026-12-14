@@ -25,6 +25,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   params.append("text", text);
   params.append("language", "pt-BR");
   params.append("disabledRules", "WHITESPACE_RULE");
+  params.append("disabledCategories", "REDUNDANCY");
 
   fetch("https://api.languagetool.org/v2/check", {
     method: "POST",
