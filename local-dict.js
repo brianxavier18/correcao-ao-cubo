@@ -158,6 +158,9 @@
     "voce": "você",
     "sabado": "sábado",
     "terca": "terça",
+    "medico": "médico",
+    "farmacia": "farmácia",
+    "clinica": "clínica",
     "cafe": "café",
     "pe": "pé",
     "fe": "fé",
@@ -637,61 +640,266 @@
     [/,?\s*\bn[eé]\b\s*$/gi, ", não é mesmo?"]
   ];
 
-  const PROTECTED_TOKEN_RE = /(https?:\/\/\S+|www\.\S+|\b[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}\b|@[A-Za-z0-9_.-]+|#[A-Za-zÀ-ÖØ-öø-ÿ0-9_]+|\b[A-ZÀ-ÖØ-Þ]{2,}\b)/g;
+  const PROTECTED_TOKEN_RE = /("[^"]*"|https?:\/\/\S+|www\.\S+|\b[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}\b|@[A-Za-z0-9_.-]+|#[A-Za-zÀ-ÖØ-öø-ÿ0-9_]+|\b[A-ZÀ-ÖØ-Þ]{2,}\b)/g;
 
-  function fixSentenceLocally(text) {
+  // --- Funções puras de regras contextuais do português ---
+
+  // 1. Limpa excesso de pontuação e espaços antes de sinais, preservando reticências (...)
+  function fixPontuacaoExpressivaChat(text) {
+    let out = text;
+    out = out.replace(/\s+([,.;:!?])/g, "$1");
+    out = out.replace(/\?{2,}/g, "?");
+    out = out.replace(/!{2,}/g, "!");
+    out = out.replace(/,{2,}/g, ",");
+    // Preserva "..." mas reduz 4+ pontos para "..."
+    out = out.replace(/\.{4,}/g, "...");
+    out = out.replace(/ {2,}/g, " ");
+    return out;
+  }
+
+  // 2. Reduções típicas da fala (gerúndio, infinitivo, auxiliares)
+  function fixReducoesGerundioEInfinitivo(text, mode = "formal") {
+    let out = text;
+    // Correção contextual de tecla vizinha QWERTY ("cou"/"bou" antes de pronome/verbo -> "vou")
+    out = out.replace(/\b(cou|bou)\s+(te|me|lhe|mandar|manda|fazer|faze|ir|ver|falar|fala|enviar|envia|passar|ligar|olhar|tentar|dar|sair|voltar)\b/gi, (_, typo, next) => {
+      return `${matchCase(typo, "vou")} ${next}`;
+    });
+    // Infinitivo após verbos auxiliares/pronomes comuns
+    out = out.replace(/\b(vou|vai|vamos|pode|posso|quero|queria|preciso|te)\s+(manda|envia|faze|fala|olha|passa|liga|leva|busca|traze|compra|paga|resolve|mostra|ajuda)\b/gi, (_, aux, verb) => {
+      const fixVerb = verb.toLowerCase() === "traze" ? "trazer" : verb + "r";
+      return `${aux} ${fixVerb}`;
+    });
+    if (mode === "formal") {
+      out = out.replace(/\b(t[oô])\s+([a-zà-öø-ÿ]+ndo)\b/gi, "estou $2");
+      out = out.replace(/\btava\s+([a-zà-öø-ÿ]+ndo)\b/gi, "estava $1");
+      out = out.replace(/\bvamo\s+([a-zà-öø-ÿ]+)\b/gi, "vamos $1");
+      out = out.replace(/\bpra\s+([a-zà-öø-ÿ]+r)\b/gi, "para $1");
+    }
+    return out;
+  }
+
+  // 3. Uso contextual dos quatro porquês
+  function fixPorquesContextual(text) {
+    let out = text;
+    // Substantivo após determinante -> "porquê"
+    out = out.replace(/\b(o|um|esse|este|aquele|meu|seu|nosso)\s+(pq|porque|por que)\b/gi, "$1 porquê");
+    // Fim de frase ou antes de pontuação final -> "por quê"
+    out = out.replace(/\b(pq|porque|por que)(?=\s*[?!.]|\s*$)/gi, "por quê");
+    // Início de frase interrogativa (ou contendo "?" no final) -> "por que"
+    if (/\?\s*$/.test(out) || /^(pq|porque)\s+(voc[eê]|vc|ele|ela|n[oó]s|eles|elas|isso|n[aã]o|foi|vai|est[aá]|t[aá])\b/i.test(out)) {
+      out = out.replace(/^(pq|porque)\b/i, "por que");
+    }
+    // Restante de "pq" no meio de frase explicativa -> "porque"
+    out = out.replace(/\bpq\b/gi, "porque");
+    return out;
+  }
+
+  // 4. Concordância com "a gente" (3ª pessoa do singular) e "nós" (1ª pessoa do plural)
+  function fixGenteENosConcordancia(text) {
+    let out = text;
+    const aGenteFixes = [
+      [/\ba gente fomos\b/gi, "a gente foi"],
+      [/\ba gente (vamo|vamos)\b/gi, "a gente vai"],
+      [/\ba gente fizemos\b/gi, "a gente fez"],
+      [/\ba gente (estamos|tamo)\b/gi, "a gente está"],
+      [/\ba gente est[aá]vamos\b/gi, "a gente estava"],
+      [/\ba gente podemos\b/gi, "a gente pode"],
+      [/\ba gente temos\b/gi, "a gente tem"],
+      [/\ba gente queremos\b/gi, "a gente quer"],
+      [/\ba gente somos\b/gi, "a gente é"],
+      [/\ba gente vimos\b/gi, "a gente viu"],
+      [/\ba gente dissemos\b/gi, "a gente disse"],
+      [/\ba gente conseguimos\b/gi, "a gente consegue"]
+    ];
+    for (const [re, rep] of aGenteFixes) out = out.replace(re, rep);
+
+    const nosFixes = [
+      [/\bn[oó]s vai\b/gi, "nós vamos"],
+      [/\bn[oó]s foi\b/gi, "nós fomos"],
+      [/\bn[oó]s fez\b/gi, "nós fizemos"],
+      [/\bn[oó]s tem\b/gi, "nós temos"],
+      [/\bn[oó]s (est[aá]|t[aá])\b/gi, "nós estamos"],
+      [/\bn[oó]s pode\b/gi, "nós podemos"]
+    ];
+    for (const [re, rep] of nosFixes) out = out.replace(re, rep);
+    return out;
+  }
+
+  // 5. Intensificadores, gírias e coloquialismos (respeita o modo formal vs informal)
+  function fixIntensificadoresEColoquialismos(text, mode = "formal") {
+    let out = text;
+    if (mode === "formal") {
+      out = out.replace(/\b(to|tô|estou)\s+de\s+cara\b/gi, "estou surpreso");
+      out = out.replace(/\bficou\s+top\b/gi, "ficou ótimo");
+      for (const [pattern, replacement] of FORMAL_PHRASE_RULES) {
+        out = out.replace(pattern, replacement);
+      }
+    }
+    return out;
+  }
+
+  // 6. Crase obrigatória e remoção de crase proibida (modo formal)
+  function fixCraseContextual(text) {
+    let out = text;
+    // Remoção de crase proibida antes de verbos no infinitivo, pronomes pessoais e masculinos clássicos
+    // (Usa (^|\s) em vez de \b porque 'à' não é caractere ASCII \w em regex JS)
+    out = out.replace(/(^|\s)à\s+([a-zà-öø-ÿ]+(?:ar|er|ir))\b/gi, "$1a $2");
+    out = out.replace(/(^|\s)à\s+(ela|ele|elas|eles|você|vocês|mim|nós|todos|todas|ninguém|alguém|cada|qualquer|isso|isto|aquilo)\b/gi, "$1a $2");
+    out = out.replace(/(^|\s)à\s+(prazo|pé|cavalo|bordo|sério|respeito|exemplo|tempo)\b/gi, "$1a $2");
+
+    // Crase obrigatória em locuções e destinos femininos frequentes
+    const craseRules = [
+      [/\b(vou|vai|vamos|fui|ir|chegar|cheguei|voltar|voltei)\s+a\s+(praia|escola|festa|farmácia|faculdade|igreja|empresa|reunião|loja|academia|clínica|prefeitura|feira)\b/gi, "$1 à $2"],
+      [/\ba\s+(tarde|noite|direita|esquerda|vista|toa|medida que|vontade|disposição|espera de|procura de|frente de)\b/gi, "à $1"],
+      [/\bas\s+(vezes|pressas|claras|escondidas|cegas|avessas)\b/gi, "às $1"],
+      [/\bchegar\s+a\s+conclusão\b/gi, "chegar à conclusão"]
+    ];
+    for (const [re, rep] of craseRules) out = out.replace(re, rep);
+    return out;
+  }
+
+  // 7. Regência verbal comum (modo formal)
+  function fixRegenciaVerbalComum(text) {
+    let out = text;
+    out = out.replace(/\b(assistir|assisti|assistiu|assistimos|assistindo)\s+o\s+(filme|vídeo|jogo|debate|show|evento|treinamento)\b/gi, "$1 ao $2");
+    out = out.replace(/\b(assistir|assisti|assistiu|assistimos|assistindo)\s+a\s+(série|aula|reunião|palestra|novela|apresentação|live)\b/gi, "$1 à $2");
+    out = out.replace(/\b(obedecer|obedece|obedeceu|obedecem|obedecendo)\s+as\s+(regras|normas|leis|ordens|instruções)\b/gi, "$1 às $2");
+    out = out.replace(/\b(obedecer|obedece|obedeceu|obedecem|obedecendo)\s+o\s+(regulamento|contrato|prazo|horário|chefe|comando)\b/gi, "$1 ao $2");
+    out = out.replace(/\b(namorar|namora|namorou|namorando)\s+com\s+/gi, "$1 ");
+    out = out.replace(/\b(ir|vou|vai|vamos|fui|foi)\s+no\s+(médico|dentista|banco|mercado|supermercado|shopping|escritório|cartório|hospital|aeroporto|cinema|restaurante)\b/gi, "$1 ao $2");
+    out = out.replace(/\b(ir|vou|vai|vamos|fui|foi)\s+na\s+(farmácia|escola|faculdade|empresa|loja|clínica|academia|padaria|reunião|prefeitura)\b/gi, "$1 à $2");
+    return out;
+  }
+
+  // 8. Concordância verbal básica (sujeito posposto e coletivo partitivo — modo formal)
+  function fixConcordanciaVerbalBasica(text) {
+    let out = text;
+    const pospostoMap = {
+      chegou: "chegaram",
+      faltou: "faltaram",
+      sobrou: "sobraram",
+      sumiu: "sumiram",
+      acabou: "acabaram",
+      entrou: "entraram",
+      saiu: "saíram"
+    };
+    out = out.replace(/\b(chegou|faltou|sobrou|sumiu|acabou|entrou|saiu)\s+(os|as)\s+([a-zà-öø-ÿ]+s)\b/gi, (_, verb, art, noun) => {
+      const plural = pospostoMap[verb.toLowerCase()] || verb;
+      return `${matchCase(verb, plural)} ${art} ${noun}`;
+    });
+    // Coletivo partitivo estrito: "a maioria dos X reclamaram" -> "reclamou"
+    out = out.replace(/\ba maioria d[oa]s\s+[a-zà-öø-ÿ]+\s+([a-zà-öø-ÿ]+)aram\b/gi, (m) => m.replace(/aram$/, "ou"));
+    out = out.replace(/\ba maioria d[oa]s\s+[a-zà-öø-ÿ]+\s+([a-zà-öø-ÿ]+)eram\b/gi, (m) => m.replace(/eram$/, "eu"));
+    out = out.replace(/\ba maioria d[oa]s\s+[a-zà-öø-ÿ]+\s+([a-zà-öø-ÿ]+)iram\b/gi, (m) => m.replace(/iram$/, "iu"));
+    return out;
+  }
+
+  // 9. Pronomes relativos (onde / aonde / em que) e ênclise em início de frase (modo formal)
+  function fixPronomesRelativosEPosicao(text) {
+    let out = text;
+    // Evita "onde" para tempo, situações e ideias abstratas
+    out = out.replace(/\b(a hora|o dia|o momento|a época|o ano|o mês|a semana|a situação|o caso|a reunião|o processo|o projeto)\s+onde\b/gi, "$1 em que");
+    // "onde" -> "aonde" com verbos de movimento (ir/chegar/levar)
+    out = out.replace(/\bonde\s+(você|ele|ela|nós|eles|elas)\s+(vai|vão|vamos|foi|foram|chegou|chegaram)\b/gi, "aonde $1 $2");
+    // Ênclise em início de frase formal
+    out = out.replace(/^me\s+(diga|avise|envie|informe|mande|desculpe|responda|ajude)\b/i, "$1-me");
+    return out;
+  }
+
+  // Palavras de gíria que só devem ser trocadas no modo formal (no modo informal são mantidas)
+  const FORMAL_ONLY_SLANG = new Set([
+    "blz", "vlw", "flw", "tmj", "pdc", "sussa", "suave", "daora", "maneiro",
+    "zoado", "zuado", "paia", "vacilo", "bagulho", "bagui", "cringe", "ranço",
+    "ranco", "perrengue", "perrengues", "treta", "tretas", "rolê", "role",
+    "rolês", "roles", "migué", "migue", "bolado", "bolada", "flopar", "flopou",
+    "flopado", "flopada", "stalkear", "stalkeei", "stalkeando", "tiltar",
+    "tiltei", "tiltou", "tiltado", "tiltada", "bugar", "bugou", "bugado",
+    "bugada", "mitar", "mitou", "lacrar", "lacrou", "biscoitar", "biscoitando",
+    "biscoiteiro", "biscoiteira", "shippar", "shippo", "moscando", "moscar",
+    "moscou", "vacilar", "vacilei", "vacilou", "vacilao", "vacilão", "sextou",
+    "sinistro", "sinistra", "hype", "hypado", "crush", "ghosting", "zica",
+    "mec", "safe", "pprt", "slk", "celoko", "tlgd", "firmeza"
+  ]);
+
+  function lookupWordWithMode(word, mode = "formal") {
+    if (!word || word.length < 1) return null;
+    if (mode === "informal" && FORMAL_ONLY_SLANG.has(word.toLowerCase())) {
+      return null;
+    }
+    return lookupWord(word);
+  }
+
+  // Pipeline modular unificado
+  function applyPortugueseRules(text, { mode = "formal" } = {}) {
     if (!text) return text;
     let fixed = text.trim();
     if (!fixed) return text;
 
-    // 0) Protege URLs, e-mails, @menções, #hashtags e siglas em MAIÚSCULAS (API, PDF, CNPJ, PIX)
+    // 0) Protege trechos entre aspas, URLs, e-mails, @menções, #hashtags e siglas em MAIÚSCULAS
     const protectedTokens = [];
     fixed = fixed.replace(PROTECTED_TOKEN_RE, (token) => {
       const idx = protectedTokens.push(token) - 1;
       return `\u0000PROT${idx}\u0000`;
     });
 
-    // 1) Aplica regras de expressões formais primeiro (preserva contexto de frases como "to com os crias")
-    for (const [pattern, replacement] of FORMAL_PHRASE_RULES) {
-      fixed = fixed.replace(pattern, replacement);
+    // 1) Pontuação expressiva de chat + intensificadores/coloquialismos
+    fixed = fixPontuacaoExpressivaChat(fixed);
+    fixed = fixIntensificadoresEColoquialismos(fixed, mode);
+
+    // 2) Correção de palavras individuais (dicionário + fuzzy por consoantes, respeitando o modo)
+    fixed = fixed.replace(/(^|[\s.,!?;:()\[\]"'])([A-Za-zÀ-ÖØ-öø-ÿ]+)(?=$|[\s.,!?;:()\[\]"'])/g, (full, sep, word) => {
+      return sep + (lookupWordWithMode(word, mode) || word);
+    });
+
+    // 3) Regras contextuais comuns aos dois modos
+    fixed = fixReducoesGerundioEInfinitivo(fixed, mode);
+    fixed = fixPorquesContextual(fixed);
+    fixed = fixGenteENosConcordancia(fixed);
+
+    // 4) Regras exclusivas do modo formal
+    if (mode === "formal") {
+      fixed = fixCraseContextual(fixed);
+      fixed = fixRegenciaVerbalComum(fixed);
+      fixed = fixConcordanciaVerbalBasica(fixed);
+      fixed = fixPronomesRelativosEPosicao(fixed);
     }
 
-    // 2) Corrige palavras individuais (incluindo "n" -> "não" e "s" -> "sim")
-    fixed = fixed.replace(/(^|[\s.,!?;:()\[\]"'])([A-Za-zÀ-ÖØ-öø-ÿ]+)(?=$|[\s.,!?;:()\[\]"'])/g, (full, sep, word) => {
-      return sep + (lookupWord(word) || word);
-    });
-
-    // 3) Correção contextual de tecla vizinha QWERTY ("cou"/"bou" antes de pronome/verbo -> "vou")
-    fixed = fixed.replace(/\b(cou|bou)\s+(te|me|lhe|mandar|manda|fazer|faze|ir|ver|falar|fala|enviar|envia|passar|ligar|olhar|tentar|dar|sair|voltar)\b/gi, (_, typo, next) => {
-      const rep = matchCase(typo, "vou");
-      return `${rep} ${next}`;
-    });
-
-    // 4) Regras contextuais seguras para infinitivo após verbos auxiliares/pronomes comuns
-    fixed = fixed.replace(/\b(vou|vai|vamos|pode|posso|quero|queria|preciso|te)\s+(manda|envia|faze|fala|olha|passa|liga|leva|busca|traze|compra|paga|resolve|mostra|ajuda)\b/gi, (_, aux, verb) => {
-      const fixVerb = verb.toLowerCase() === "traze" ? "trazer" : verb + "r";
-      return `${aux} ${fixVerb}`;
-    });
-
-    // 5) Remove múltiplos espaços seguidos
+    // 5) Limpeza final de espaços e início de frase em minúscula (sem afetar tokens protegidos)
     fixed = fixed.replace(/ {2,}/g, " ");
-
-    // 6) Força letra minúscula no início de frase (e após ponto final / ? / !), sem afetar placeholders protegidos
     fixed = fixed.replace(/(^\s*|[.!?]\s+)([A-ZÀ-ÖØ-Þ])/g, (_, prefix, ch) => {
       return prefix + ch.toLowerCase();
     });
 
-    // 7) Restaura tokens protegidos (URLs, @menções, #hashtags, siglas)
+    // 6) Restaura tokens protegidos
     fixed = fixed.replace(/\u0000PROT(\d+)\u0000/g, (_, idx) => protectedTokens[Number(idx)]);
 
-    // 8) Pontuação final automática quando a frase não termina em pontuação ou URL
+    // 7) Pontuação final automática quando não termina em pontuação ou URL
     if (fixed.length >= 4 && !/[.!?:;…]$/.test(fixed) && !/(https?:\/\/\S+|www\.\S+)$/.test(fixed)) {
-      const looksQuestion = /^(quem|qual|quais|quando|onde|por que|quanto|quantos|como|será que|você pode|você consegue|poderia)\b/i.test(fixed);
+      const looksQuestion = /^(por que|quem|qual|quais|quando|onde|aonde|quanto|quantos|como|será que|você pode|você consegue|poderia)\b/i.test(fixed);
       fixed += looksQuestion ? "?" : ".";
     }
 
     return fixed;
   }
 
-  global.__CORRECAO_CUBO_DICT__ = { lookupWord, fixSentenceLocally };
+  function fixSentenceLocally(text, mode = "formal") {
+    return applyPortugueseRules(text, { mode });
+  }
+
+  global.__CORRECAO_CUBO_DICT__ = {
+    lookupWord: lookupWordWithMode,
+    fixSentenceLocally,
+    applyPortugueseRules,
+    rules: {
+      fixPontuacaoExpressivaChat,
+      fixReducoesGerundioEInfinitivo,
+      fixPorquesContextual,
+      fixGenteENosConcordancia,
+      fixIntensificadoresEColoquialismos,
+      fixCraseContextual,
+      fixRegenciaVerbalComum,
+      fixConcordanciaVerbalBasica,
+      fixPronomesRelativosEPosicao
+    }
+  };
 })(window);

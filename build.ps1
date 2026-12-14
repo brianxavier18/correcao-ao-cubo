@@ -12,7 +12,7 @@ if (-not $version) {
   throw "Campo 'version' não encontrado em manifest.json."
 }
 
-$jsFiles = @("background.js", "local-dict.js", "content.js")
+$jsFiles = @("background.js", "local-dict.js", "content.js", "popup.js")
 if (Get-Command node -ErrorAction SilentlyContinue) {
   foreach ($f in $jsFiles) {
     $full = Join-Path $root $f
@@ -37,6 +37,8 @@ $files = @(
   "background.js",
   "local-dict.js",
   "content.js",
+  "popup.html",
+  "popup.js",
   "styles.css",
   "icons/icon16.png",
   "icons/icon48.png",

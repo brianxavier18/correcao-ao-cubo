@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Correção ao Cubo",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "description": "Corrige seu português automaticamente enquanto você digita em qualquer site.",
   "icons": {
     "16": "icons/icon16.png",
@@ -11,6 +11,7 @@
   },
   "action": {
     "default_title": "Correção ao Cubo",
+    "default_popup": "popup.html",
     "default_icon": {
       "16": "icons/icon16.png",
       "48": "icons/icon48.png",
@@ -18,6 +19,9 @@
       "128": "icons/icon128.png"
     }
   },
+  "permissions": [
+    "storage"
+  ],
   "background": {
     "service_worker": "background.js"
   },

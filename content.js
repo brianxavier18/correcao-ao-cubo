@@ -14,6 +14,20 @@ let requestSeq = 0;
 let toast = null;
 let pendingSentenceAction = null;
 let ctrlTapCandidate = false;
+let currentMode = "formal";
+
+try {
+  if (chrome && chrome.storage && chrome.storage.sync) {
+    chrome.storage.sync.get({ mode: "formal" }, (data) => {
+      currentMode = data && data.mode === "informal" ? "informal" : "formal";
+    });
+    chrome.storage.onChanged.addListener((changes, area) => {
+      if (area === "sync" && changes.mode) {
+        currentMode = changes.mode.newValue === "informal" ? "informal" : "formal";
+      }
+    });
+  }
+} catch (_) {}
 
 const localDict = window.__CORRECAO_CUBO_DICT__ || {
   lookupWord: () => null,
@@ -188,7 +202,7 @@ function tryInstantFixStandard(target, allowSingleLetter = true) {
   const wordStart = pos - word.length - delim.length;
   if (wordStart > 0 && PROTECTED_PREFIX_RE.test(target.value[wordStart - 1])) return false;
 
-  const fixed = localDict.lookupWord(word);
+  const fixed = localDict.lookupWord(word, currentMode);
   if (!fixed) return false;
 
   const wordEnd = pos - delim.length;
@@ -221,7 +235,7 @@ function tryInstantFixRich(root) {
   const wordStart = offset - word.length - delim.length;
   if (wordStart > 0 && PROTECTED_PREFIX_RE.test(node.nodeValue[wordStart - 1])) return false;
 
-  const fixed = localDict.lookupWord(word);
+  const fixed = localDict.lookupWord(word, currentMode);
   if (!fixed) return false;
 
   const wordEnd = offset - delim.length;
@@ -422,8 +436,8 @@ function scheduleSentenceCheck(ctx) {
     const originalText = ctx.type === "standard" ? ctx.root.value : ctx.root.innerText;
     if (!originalText || originalText.trim().length < 4) return;
 
-    // 1) Correção local imediata da frase (palavras restantes + gírias + proteção de URLs/siglas)
-    const locallyFixed = localDict.fixSentenceLocally(originalText);
+    // 1) Correção local imediata da frase (pipeline modular respeitando o modo formal/informal)
+    const locallyFixed = localDict.fixSentenceLocally(originalText, currentMode);
     if (locallyFixed !== originalText) {
       const preview = locallyFixed.replace(/\s+/g, " ").trim();
       showSentenceToast(preview, () => applyFullSentenceFix(ctx, locallyFixed, originalText));

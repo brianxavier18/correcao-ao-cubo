@@ -2,6 +2,21 @@
 
 Todas as mudanças relevantes do **Correção ao Cubo** são registradas neste arquivo.
 
+## [1.6.0] - 2026-12-14
+### Adicionado
+- **Pipeline modular de 9 funções contextuais de português** em `local-dict.js` (`applyPortugueseRules(text, { mode })`):
+  - `fixPontuacaoExpressivaChat()` — limpa espaços antes de pontuação e excessos (`??`, `!!`), preservando `...`.
+  - `fixReducoesGerundioEInfinitivo()` — ajusta reduções da fala (`tô indo`, `tava pensando`, `vamo ver`, `pra fazer`) e infinitivos.
+  - `fixPorquesContextual()` — diferencia os 4 porquês (`por que`, `porque`, `por quê`, `porquê`).
+  - `fixGenteENosConcordancia()` — corrige concordância de `a gente` (3ª pessoa do singular) e `nós` (1ª pessoa do plural).
+  - `fixIntensificadoresEColoquialismos()` — gírias e expressões coloquiais adaptadas ao modo escolhido.
+  - `fixCraseContextual()` — crase obrigatória (`vou à praia`, `à tarde`, `às vezes`) e remoção de crase proibida (`a partir`, `a ela`, `a prazo`).
+  - `fixRegenciaVerbalComum()` — `assistir ao filme`, `obedecer às regras`, `ir ao médico`, `namorar alguém`.
+  - `fixConcordanciaVerbalBasica()` — sujeito posposto (`chegaram os pacotes`) e coletivo partitivo (`a maioria dos clientes reclamou`).
+  - `fixPronomesRelativosEPosicao()` — `onde`/`aonde`/`em que` (`a hora em que chegamos`) e ênclise em início de frase (`diga-me`).
+- **Seletor de Modo (`Formal` vs `Informal (Chat)`)** no popup da extensão (`popup.html` + `popup.js`) sincronizado via `chrome.storage.sync` em tempo real.
+- Proteção adicional para trechos entre aspas (`"..."`).
+
 ## [1.5.0] - 2026-12-14
 ### Adicionado
 - **Backoff/Cooldown no Service Worker (`background.js`):** pausa temporária automática de `60s` em HTTP `429` e `20s` em HTTP `5xx` da API LanguageTool.
