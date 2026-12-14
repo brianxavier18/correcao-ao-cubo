@@ -354,5 +354,20 @@
     return cased === word ? null : cased;
   }
 
-  global.__CORRECAO_CUBO_DICT__ = { lookupWord };
+  function fixSentenceLocally(text) {
+    if (!text) return text;
+    // Corrige todas as palavras do dicionário na frase (incluindo a última sem espaço)
+    let fixed = text.replace(/[A-Za-zÀ-ÖØ-öø-ÿ]{2,}/g, (word) => {
+      return lookupWord(word) || word;
+    });
+    // Remove múltiplos espaços seguidos (preservando quebras de linha)
+    fixed = fixed.replace(/ {2,}/g, " ");
+    // Capitaliza a primeira letra da frase e após ponto final / interrogação / exclamação
+    fixed = fixed.replace(/(^\s*|[.!?]\s+)([a-zà-öø-ÿ])/g, (_, prefix, ch) => {
+      return prefix + ch.toUpperCase();
+    });
+    return fixed;
+  }
+
+  global.__CORRECAO_CUBO_DICT__ = { lookupWord, fixSentenceLocally };
 })(window);

@@ -10,7 +10,7 @@ Extensão **Manifest V3** para **Opera** (e navegadores baseados em Chromium) qu
 
 - **Motor local instantâneo (`0ms`, offline):** corrige erros comuns de acentuação e digitação rápida **no exato momento em que você aperta Espaço ou pontuação** — ideal para conversas rápidas no WhatsApp Web, sem esperar a internet.
 - **Correção gramatical profunda (`300ms`):** consulta a API do LanguageTool em segundo plano com `AbortController` (cancela requisições antigas imediatamente), cache em memória e timeout curto.
-- **Atalho `Tab` no WhatsApp Web e Gmail:** quando há uma sugestão gramatical avançada em editores ricos, basta apertar **`Tab`** (ou clicar em **Aplicar**) sem tirar a mão do teclado.
+- **Correção de frase completa com atalho `Ctrl`:** após `300ms` de pausa, analisa a frase inteira (palavras, maiúscula inicial, concordância e gramática via Service Worker) e exibe uma notificação flutuante **`Aplicar (Ctrl)`** — basta dar um toque rápido em **`Ctrl`** (sem conflitar com `Ctrl+C`/`Ctrl+V`) ou clicar no botão.
 - **Compatível com Trusted Types:** manipulação segura do DOM usando `textContent` em vez de `innerHTML`, funcionando normalmente em sites com políticas rígidas como YouTube e Gmail.
 
 ---
@@ -20,8 +20,9 @@ Extensão **Manifest V3** para **Opera** (e navegadores baseados em Chromium) qu
 ```text
 corretor-opera/
 ├── manifest.json                 # Configuração Manifest V3, permissões e ícones
-├── local-dict.js                 # Dicionário local instantâneo (0ms) de correções PT-BR
-├── content.js                    # Motor híbrido (0ms local + LanguageTool 300ms + atalho Tab)
+├── background.js                 # Service Worker MV3 para chamadas à API sem bloqueio de CORS/CSP
+├── local-dict.js                 # Dicionário local instantâneo (0ms) de palavras e frases PT-BR
+├── content.js                    # Motor híbrido (0ms local + frase completa com atalho Ctrl)
 ├── styles.css                    # Estilização do aviso flutuante (#corretor-pt-toast)
 ├── screenshot-1.png              # Imagem de demonstração da extensão
 └── icons/
@@ -53,7 +54,7 @@ corretor-opera/
 ## 📦 Publicação na Opera Add-ons
 
 - **Nome:** Correção ao Cubo
-- **Versão:** `1.1.0`
+- **Versão:** `1.2.0`
 - **ID do Pacote:** `lmjogdfoceilkhgdkeiijocdkgdblfmn`
 - **Slug:** `correcao-ao-cubo`
 - **Categoria:** Productivity
