@@ -3,7 +3,7 @@
 // Camada 2 (300ms): Correção de frase completa com notificação flutuante pedindo Ctrl
 
 const API_DEBOUNCE_MS = 300;
-const WORD_RE = /([A-Za-zÀ-ÖØ-öø-ÿ]{2,})([\s.,!?;:)\]])$/;
+const WORD_RE = /(?:^|[\s.,!?;:()\[\]"'])([A-Za-zÀ-ÖØ-öø-ÿ]+)([\s.,!?;:)\]])$/;
 const TRIGGER_KEYS = new Set([" ", ".", ",", "!", "?", ";", ":", ")", "]"]);
 
 let debounceTimer = null;
@@ -137,7 +137,7 @@ function getTextNodeAtCaret(sel, root) {
 // Camada 1A: Correção instantânea (0ms) palavra a palavra em input / textarea
 function tryInstantFixStandard(target) {
   const pos = target.selectionStart;
-  if (typeof pos !== "number" || pos !== target.selectionEnd || pos < 3) return false;
+  if (typeof pos !== "number" || pos !== target.selectionEnd || pos < 2) return false;
 
   const before = target.value.slice(0, pos);
   const match = before.match(WORD_RE);
@@ -167,7 +167,7 @@ function tryInstantFixRich(root) {
   if (!sel || !sel.isCollapsed || sel.rangeCount === 0) return false;
 
   const caret = getTextNodeAtCaret(sel, root);
-  if (!caret || caret.offset < 3) return false;
+  if (!caret || caret.offset < 2) return false;
 
   const { node, offset } = caret;
   const before = node.nodeValue.slice(0, offset);

@@ -4,6 +4,8 @@
 (function (global) {
   const RAW_DICT = {
     // Acentuação muito comum
+    "n": "não",
+    "s": "sim",
     "nao": "não",
     "voce": "você",
     "voces": "vocês",
@@ -525,7 +527,7 @@
   }
 
   function lookupWord(word) {
-    if (!word || word.length < 2) return null;
+    if (!word || word.length < 1) return null;
     const lower = word.toLowerCase();
     if (COMMON_SET.has(lower)) return null;
 
@@ -638,9 +640,9 @@
       fixed = fixed.replace(pattern, replacement);
     }
 
-    // 2) Corrige palavras individuais (dicionário + fuzzy por esqueleto de consoantes)
-    fixed = fixed.replace(/[A-Za-zÀ-ÖØ-öø-ÿ]{2,}/g, (word) => {
-      return lookupWord(word) || word;
+    // 2) Corrige palavras individuais (incluindo "n" -> "não" e "s" -> "sim")
+    fixed = fixed.replace(/(^|[\s.,!?;:()\[\]"'])([A-Za-zÀ-ÖØ-öø-ÿ]+)(?=$|[\s.,!?;:()\[\]"'])/g, (full, sep, word) => {
+      return sep + (lookupWord(word) || word);
     });
 
     // 3) Correção contextual de tecla vizinha QWERTY ("cou"/"bou" antes de pronome/verbo -> "vou")
@@ -658,12 +660,12 @@
     // 5) Remove múltiplos espaços seguidos
     fixed = fixed.replace(/ {2,}/g, " ");
 
-    // 6) Capitaliza a primeira letra da frase e após pontuação final
-    fixed = fixed.replace(/(^\s*|[.!?]\s+)([a-zà-öø-ÿ])/g, (_, prefix, ch) => {
-      return prefix + ch.toUpperCase();
+    // 6) Força letra minúscula no início de frase (e após ponto final / ? / !)
+    fixed = fixed.replace(/(^\s*|[.!?]\s+)([A-ZÀ-ÖØ-Þ])/g, (_, prefix, ch) => {
+      return prefix + ch.toLowerCase();
     });
 
-    // 7) Pontuação final formal automática quando a frase não termina em pontuação
+    // 7) Pontuação final automática quando a frase não termina em pontuação
     if (fixed.length >= 4 && !/[.!?:;…]$/.test(fixed)) {
       const looksQuestion = /^(quem|qual|quais|quando|onde|por que|quanto|quantos|como|será que|você pode|você consegue|poderia)\b/i.test(fixed);
       fixed += looksQuestion ? "?" : ".";

@@ -54,7 +54,7 @@ corretor-opera/
 ## 📦 Publicação na Opera Add-ons
 
 - **Nome:** Correção ao Cubo
-- **Versão:** `1.4.0`
+- **Versão:** `1.4.1`
 - **ID do Pacote:** `lmjogdfoceilkhgdkeiijocdkgdblfmn`
 - **Slug:** `correcao-ao-cubo`
 - **Categoria:** Productivity

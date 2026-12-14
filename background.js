@@ -24,7 +24,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   const params = new URLSearchParams();
   params.append("text", text);
   params.append("language", "pt-BR");
-  params.append("disabledRules", "WHITESPACE_RULE");
+  params.append("disabledRules", "WHITESPACE_RULE,UPPERCASE_SENTENCE_START");
   params.append("disabledCategories", "REDUNDANCY");
 
   fetch("https://api.languagetool.org/v2/check", {
