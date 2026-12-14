@@ -60,6 +60,14 @@ function getEditableContext(rawTarget) {
   return null;
 }
 
+function isCalcFormulaContext(text) {
+  if (document.documentElement && document.documentElement.dataset.aoCuboCalcActive === "1") {
+    return true;
+  }
+  if (!text) return false;
+  return /^\s*=/.test(text) || /(?:^|[\s(\["'])=[^=\r\n]+$/.test(text);
+}
+
 function getToast() {
   if (toast && toast.isConnected) return toast;
   if (!document.body) return null;
@@ -68,6 +76,18 @@ function getToast() {
   toast.id = "corretor-pt-toast";
   document.body.appendChild(toast);
   return toast;
+}
+
+function updateToastOffset(el) {
+  const stack = document.getElementById("ao-cubo-toast-stack");
+  const hasVisibleStack =
+    stack && Array.from(stack.children).some((c) => c.style && c.style.display !== "none");
+  if (hasVisibleStack) {
+    const rect = stack.getBoundingClientRect();
+    el.style.bottom = `${Math.max(72, Math.ceil(rect.height) + 28)}px`;
+  } else {
+    el.style.bottom = "";
+  }
 }
 
 function hideToast() {
@@ -99,6 +119,7 @@ function showUndoToast(undoCallback) {
   el.appendChild(btn);
 
   el.classList.add("visible");
+  updateToastOffset(el);
 
   clearTimeout(el.hideTimer);
   el.hideTimer = setTimeout(() => {
@@ -114,8 +135,14 @@ function showSentenceToast(previewText, actionCallback) {
   el.textContent = "";
 
   const span = document.createElement("span");
-  const clipped = previewText.length > 48 ? previewText.slice(0, 48) + "..." : previewText;
-  span.textContent = `Frase: "${clipped}"`;
+  const isPrivacyActive =
+    document.documentElement && document.documentElement.dataset.aoCuboBlurActive === "1";
+  if (isPrivacyActive) {
+    span.textContent = "Sugestão pronta (modo privacidade)";
+  } else {
+    const clipped = previewText.length > 48 ? previewText.slice(0, 48) + "..." : previewText;
+    span.textContent = `Frase: "${clipped}"`;
+  }
   el.appendChild(span);
 
   const btn = document.createElement("button");
@@ -130,6 +157,7 @@ function showSentenceToast(previewText, actionCallback) {
   el.appendChild(btn);
 
   el.classList.add("visible");
+  updateToastOffset(el);
 
   clearTimeout(el.hideTimer);
   el.hideTimer = setTimeout(() => {
@@ -426,15 +454,20 @@ function applyFullSentenceFix(ctx, correctedText, previousText = null) {
 // Camada 2: Correção de frase completa com debounce adaptativo e notificação pedindo Ctrl
 function scheduleSentenceCheck(ctx) {
   clearTimeout(debounceTimer);
-  const mySeq = ++requestSeq;
-
   const liveText = ctx.type === "standard" ? ctx.root.value : ctx.root.innerText;
+  if (isCalcFormulaContext(liveText)) {
+    hideToast();
+    return;
+  }
+
+  const mySeq = ++requestSeq;
   const wordCount = liveText ? liveText.trim().split(/\s+/).filter(Boolean).length : 0;
   const delay = wordCount > 4 ? API_DEBOUNCE_LONG_MS : API_DEBOUNCE_SHORT_MS;
 
   debounceTimer = setTimeout(async () => {
     const originalText = ctx.type === "standard" ? ctx.root.value : ctx.root.innerText;
     if (!originalText || originalText.trim().length < 4) return;
+    if (isCalcFormulaContext(originalText)) return;
 
     const activeMode = currentMode;
     // 1) Correção local imediata da frase (pipeline modular respeitando o modo formal/informal)
@@ -501,6 +534,8 @@ document.addEventListener("keyup", (event) => {
   const ctx = getEditableContext(event.target);
   if (!ctx || ctx.type !== "rich") return;
 
+  if (isCalcFormulaContext(ctx.root.innerText)) return;
+
   tryInstantFixRich(ctx.root);
 }, true);
 
@@ -511,6 +546,13 @@ document.addEventListener("input", (event) => {
   if (!ctx) return;
 
   requestSeq++;
+
+  const liveText = ctx.type === "standard" ? ctx.root.value : ctx.root.innerText;
+  if (isCalcFormulaContext(liveText)) {
+    clearTimeout(debounceTimer);
+    hideToast();
+    return;
+  }
 
   if (ctx.type === "standard") {
     tryInstantFixStandard(ctx.root, ctx.allowSingleLetter);
