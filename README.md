@@ -10,7 +10,9 @@ Extensão **Manifest V3** para **Opera** (e navegadores baseados em Chromium) qu
 
 - **Motor local instantâneo (`0ms`, offline):** corrige erros comuns de acentuação e digitação rápida **no exato momento em que você aperta Espaço ou pontuação** — ideal para conversas rápidas no WhatsApp Web, sem esperar a internet.
 - **Correção gramatical profunda (`300ms`):** consulta a API do LanguageTool em segundo plano com `AbortController` (cancela requisições antigas imediatamente), cache em memória e timeout curto.
-- **Correção de frase completa com atalho `Ctrl`:** após `300ms` de pausa, analisa a frase inteira (palavras, maiúscula inicial, concordância e gramática via Service Worker) e exibe uma notificação flutuante **`Aplicar (Ctrl)`** — basta dar um toque rápido em **`Ctrl`** (sem conflitar com `Ctrl+C`/`Ctrl+V`) ou clicar no botão.
+- **Correção de frase completa com atalho `Ctrl` e `Desfazer`:** usa debounce adaptativo (`300ms` para frases curtas, `500ms` para frases longas), exibe **`Aplicar (Ctrl)`** (toque simples em `Ctrl`, sem conflitar com `Ctrl+C`/`Ctrl+V`) e oferece botão **`Desfazer`** logo após a aplicação.
+- **Proteção inteligente de tokens:** preserva URLs, e-mails, `@menções`, `#hashtags`, siglas em MAIÚSCULAS (`API`, `PDF`, `CNPJ`, `PIX`) e blocos de código (`<code>`/`<pre>`).
+- **Resiliência na API:** o Service Worker aplica *cooldown* automático em respostas HTTP `429` (`60s`) e `5xx` (`20s`).
 - **Compatível com Trusted Types:** manipulação segura do DOM usando `textContent` em vez de `innerHTML`, funcionando normalmente em sites com políticas rígidas como YouTube e Gmail.
 
 ---
@@ -54,7 +56,7 @@ corretor-opera/
 ## 📦 Publicação na Opera Add-ons
 
 - **Nome:** Correção ao Cubo
-- **Versão:** `1.4.1`
+- **Versão:** `1.5.0`
 - **ID do Pacote:** `lmjogdfoceilkhgdkeiijocdkgdblfmn`
 - **Slug:** `correcao-ao-cubo`
 - **Categoria:** Productivity
@@ -64,9 +66,19 @@ corretor-opera/
 
 ## 🔒 Privacidade
 
-A extensão **Correção ao Cubo** envia o texto digitado em campos editáveis exclusivamente via HTTPS para a API pública do **LanguageTool** (`https://api.languagetool.org/v2/check`) com a finalidade única de verificação ortográfica e gramatical em `pt-BR`.
+- **Camada local (`0ms`):** todo o dicionário ortográfico, busca fuzzy e formalização de gírias roda **100% localmente no navegador**, sem qualquer envio externo.
+- **Camada de frase completa (`LanguageTool`):** quando o usuário pausa a digitação, o texto digitado no campo ativo é enviado via HTTPS pelo Service Worker exclusivamente para a API pública do **LanguageTool** (`https://api.languagetool.org/v2/check`) para análise ortográfica e gramatical em `pt-BR`.
+- Nenhum dado pessoal, histórico de navegação ou texto digitado é coletado, armazenado ou compartilhado em servidores próprios.
 
-Nenhum dado pessoal, histórico de navegação ou texto digitado é coletado, armazenado ou compartilhado em servidores próprios.
+---
+
+## 🏗️ Build / Empacotamento
+
+Para validar os scripts e gerar o `.zip` limpo da versão atual do `manifest.json`:
+
+```powershell
+.\build.ps1 -CleanOld
+```
 
 ---
 

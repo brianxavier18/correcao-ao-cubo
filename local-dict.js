@@ -526,10 +526,17 @@
     }
   }
 
+  function isAllCapsAcronym(word) {
+    return word.length >= 2 && word === word.toUpperCase() && word !== word.toLowerCase();
+  }
+
   function lookupWord(word) {
     if (!word || word.length < 1) return null;
     const lower = word.toLowerCase();
     if (COMMON_SET.has(lower)) return null;
+
+    // Preserva siglas em MAIÚSCULAS (ex: API, PDF, CNPJ, PIX)
+    if (isAllCapsAcronym(word)) return null;
 
     const fixed = DICT[lower];
     if (fixed) {
@@ -615,9 +622,9 @@
     [/\bquebrou\s+o\s+galho\b/gi, "ajudou provisoriamente"],
     [/\bna\s+moral\b/gi, "por gentileza"],
     [/\bpapo\s+reto\b/gi, "sendo sincero"],
-    [/\bfiquei\s+pistola\b/gi, "fiquei irritado"],
-    [/\b(to|tô|estou)\s+pistola\b/gi, "estou irritado"],
-    [/\b(ta|tá|está)\s+pistola\b/gi, "está irritado"],
+    [/\bfiquei\s+pistola\b/gi, "fiquei sem paciência"],
+    [/\b(to|tô|estou)\s+pistola\b/gi, "estou sem paciência"],
+    [/\b(ta|tá|está)\s+pistola\b/gi, "está sem paciência"],
     [/\bred\s+flag\b/gi, "sinal de alerta"],
     [/\blow\s+profile\b/gi, "discreto"],
     [/\bm[oó]\s+(legal|bom|boa|ruim|fácil|facil|difícil|dificil|caro|barato|longe|perto|frio|calor|bagunça|confusão|problema|triste|feliz|rápido|rapido|lento)\b/gi, "muito $1"],
@@ -630,10 +637,19 @@
     [/,?\s*\bn[eé]\b\s*$/gi, ", não é mesmo?"]
   ];
 
+  const PROTECTED_TOKEN_RE = /(https?:\/\/\S+|www\.\S+|\b[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}\b|@[A-Za-z0-9_.-]+|#[A-Za-zÀ-ÖØ-öø-ÿ0-9_]+|\b[A-ZÀ-ÖØ-Þ]{2,}\b)/g;
+
   function fixSentenceLocally(text) {
     if (!text) return text;
     let fixed = text.trim();
     if (!fixed) return text;
+
+    // 0) Protege URLs, e-mails, @menções, #hashtags e siglas em MAIÚSCULAS (API, PDF, CNPJ, PIX)
+    const protectedTokens = [];
+    fixed = fixed.replace(PROTECTED_TOKEN_RE, (token) => {
+      const idx = protectedTokens.push(token) - 1;
+      return `\u0000PROT${idx}\u0000`;
+    });
 
     // 1) Aplica regras de expressões formais primeiro (preserva contexto de frases como "to com os crias")
     for (const [pattern, replacement] of FORMAL_PHRASE_RULES) {
@@ -660,13 +676,16 @@
     // 5) Remove múltiplos espaços seguidos
     fixed = fixed.replace(/ {2,}/g, " ");
 
-    // 6) Força letra minúscula no início de frase (e após ponto final / ? / !)
+    // 6) Força letra minúscula no início de frase (e após ponto final / ? / !), sem afetar placeholders protegidos
     fixed = fixed.replace(/(^\s*|[.!?]\s+)([A-ZÀ-ÖØ-Þ])/g, (_, prefix, ch) => {
       return prefix + ch.toLowerCase();
     });
 
-    // 7) Pontuação final automática quando a frase não termina em pontuação
-    if (fixed.length >= 4 && !/[.!?:;…]$/.test(fixed)) {
+    // 7) Restaura tokens protegidos (URLs, @menções, #hashtags, siglas)
+    fixed = fixed.replace(/\u0000PROT(\d+)\u0000/g, (_, idx) => protectedTokens[Number(idx)]);
+
+    // 8) Pontuação final automática quando a frase não termina em pontuação ou URL
+    if (fixed.length >= 4 && !/[.!?:;…]$/.test(fixed) && !/(https?:\/\/\S+|www\.\S+)$/.test(fixed)) {
       const looksQuestion = /^(quem|qual|quais|quando|onde|por que|quanto|quantos|como|será que|você pode|você consegue|poderia)\b/i.test(fixed);
       fixed += looksQuestion ? "?" : ".";
     }

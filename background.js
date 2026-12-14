@@ -1,7 +1,11 @@
-// Service Worker (Manifest V3) - realiza chamadas à API LanguageTool sem restrições de CORS/CSP da página
+// Service Worker (Manifest V3) - chamadas à API LanguageTool com cache e backoff/cooldown
 const API_TIMEOUT_MS = 3000;
-const cache = new Map();
 const MAX_CACHE = 150;
+const COOLDOWN_429_MS = 60000; // 60s em rate limit (HTTP 429)
+const COOLDOWN_5XX_MS = 20000; // 20s em erro de servidor (HTTP 5xx)
+
+const cache = new Map();
+let cooldownUntil = 0;
 
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   if (!message || message.type !== "CHECK_GRAMMAR") return false;
@@ -15,6 +19,12 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
 
   if (cache.has(trimmed)) {
     sendResponse({ matches: cache.get(trimmed) });
+    return false;
+  }
+
+  // Evita disparar chamadas repetidas durante cooldown após HTTP 429 ou 5xx
+  if (Date.now() < cooldownUntil) {
+    sendResponse({ matches: null, cooledDown: true });
     return false;
   }
 
@@ -33,10 +43,24 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     body: params.toString(),
     signal: controller.signal
   })
-    .then((res) => (res.ok ? res.json() : null))
+    .then((res) => {
+      if (res.status === 429) {
+        cooldownUntil = Date.now() + COOLDOWN_429_MS;
+        return null;
+      }
+      if (res.status >= 500) {
+        cooldownUntil = Date.now() + COOLDOWN_5XX_MS;
+        return null;
+      }
+      return res.ok ? res.json() : null;
+    })
     .then((data) => {
       clearTimeout(timer);
-      const matches = (data && data.matches) || [];
+      if (!data) {
+        sendResponse({ matches: null });
+        return;
+      }
+      const matches = data.matches || [];
       if (cache.size >= MAX_CACHE) {
         const firstKey = cache.keys().next().value;
         cache.delete(firstKey);
@@ -49,5 +73,5 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       sendResponse({ matches: null });
     });
 
-  return true; // mantém o canal aberto para resposta assíncrona
+  return true;
 });

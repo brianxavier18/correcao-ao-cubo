@@ -1,9 +1,11 @@
-// Correção ao Cubo v1.2.0
+// Correção ao Cubo v1.5.0
 // Camada 1 (0ms): Correção instantânea palavra a palavra ao digitar espaço/pontuação
-// Camada 2 (300ms): Correção de frase completa com notificação flutuante pedindo Ctrl
+// Camada 2 (300ms–500ms adaptativo): Correção de frase completa com notificação Ctrl + Desfazer
 
-const API_DEBOUNCE_MS = 300;
+const API_DEBOUNCE_SHORT_MS = 300;
+const API_DEBOUNCE_LONG_MS = 500;
 const WORD_RE = /(?:^|[\s.,!?;:()\[\]"'])([A-Za-zÀ-ÖØ-öø-ÿ]+)([\s.,!?;:)\]])$/;
+const PROTECTED_PREFIX_RE = /[@#\/.]$/;
 const TRIGGER_KEYS = new Set([" ", ".", ",", "!", "?", ";", ":", ")", "]"]);
 
 let debounceTimer = null;
@@ -21,17 +23,24 @@ const localDict = window.__CORRECAO_CUBO_DICT__ || {
 function getEditableContext(rawTarget) {
   if (!rawTarget || rawTarget.nodeType !== Node.ELEMENT_NODE) return null;
 
+  // Ignora blocos de código
+  if (rawTarget.closest && rawTarget.closest("code, pre")) return null;
+
   const isStandardInput =
     rawTarget.tagName === "TEXTAREA" ||
-    (rawTarget.tagName === "INPUT" && ["text", "search", "email"].includes(rawTarget.type));
+    (rawTarget.tagName === "INPUT" && ["text", "search"].includes(rawTarget.type));
 
   if (isStandardInput) {
-    return { type: "standard", root: rawTarget };
+    return {
+      type: "standard",
+      root: rawTarget,
+      allowSingleLetter: rawTarget.type !== "search"
+    };
   }
 
   if (rawTarget.isContentEditable) {
     const richRoot = rawTarget.closest('[contenteditable="true"]') || rawTarget;
-    return { type: "rich", root: richRoot };
+    return { type: "rich", root: richRoot, allowSingleLetter: true };
   }
 
   return null;
@@ -52,6 +61,35 @@ function hideToast() {
   if (toast) {
     toast.classList.remove("visible");
   }
+}
+
+function showUndoToast(undoCallback) {
+  const el = getToast();
+  if (!el) return;
+
+  pendingSentenceAction = null;
+  el.textContent = "";
+
+  const span = document.createElement("span");
+  span.textContent = "Frase aplicada";
+  el.appendChild(span);
+
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.textContent = "Desfazer";
+  btn.onmousedown = (e) => e.preventDefault();
+  btn.onclick = () => {
+    hideToast();
+    undoCallback();
+  };
+  el.appendChild(btn);
+
+  el.classList.add("visible");
+
+  clearTimeout(el.hideTimer);
+  el.hideTimer = setTimeout(() => {
+    hideToast();
+  }, 4000);
 }
 
 function showSentenceToast(previewText, actionCallback) {
@@ -135,7 +173,7 @@ function getTextNodeAtCaret(sel, root) {
 }
 
 // Camada 1A: Correção instantânea (0ms) palavra a palavra em input / textarea
-function tryInstantFixStandard(target) {
+function tryInstantFixStandard(target, allowSingleLetter = true) {
   const pos = target.selectionStart;
   if (typeof pos !== "number" || pos !== target.selectionEnd || pos < 2) return false;
 
@@ -145,10 +183,14 @@ function tryInstantFixStandard(target) {
 
   const word = match[1];
   const delim = match[2];
+  if (!allowSingleLetter && word.length === 1) return false;
+
+  const wordStart = pos - word.length - delim.length;
+  if (wordStart > 0 && PROTECTED_PREFIX_RE.test(target.value[wordStart - 1])) return false;
+
   const fixed = localDict.lookupWord(word);
   if (!fixed) return false;
 
-  const wordStart = pos - word.length - delim.length;
   const wordEnd = pos - delim.length;
   const nextValue = target.value.slice(0, wordStart) + fixed + target.value.slice(wordEnd);
   const nextPos = pos + (fixed.length - word.length);
@@ -176,10 +218,12 @@ function tryInstantFixRich(root) {
 
   const word = match[1];
   const delim = match[2];
+  const wordStart = offset - word.length - delim.length;
+  if (wordStart > 0 && PROTECTED_PREFIX_RE.test(node.nodeValue[wordStart - 1])) return false;
+
   const fixed = localDict.lookupWord(word);
   if (!fixed) return false;
 
-  const wordStart = offset - word.length - delim.length;
   const wordEnd = offset - delim.length;
 
   try {
@@ -331,7 +375,7 @@ function applyMatchesToText(text, matches) {
   return corrected;
 }
 
-function applyFullSentenceFix(ctx, correctedText) {
+function applyFullSentenceFix(ctx, correctedText, previousText = null) {
   if (ctx.type === "standard") {
     isApplyingFix = true;
     ctx.root.focus();
@@ -359,25 +403,33 @@ function applyFullSentenceFix(ctx, correctedText) {
       }
     }, 0);
   }
+
+  if (previousText !== null && previousText !== correctedText) {
+    showUndoToast(() => applyFullSentenceFix(ctx, previousText, null));
+  }
 }
 
-// Camada 2: Correção de frase completa com notificação pedindo Ctrl
+// Camada 2: Correção de frase completa com debounce adaptativo e notificação pedindo Ctrl
 function scheduleSentenceCheck(ctx) {
   clearTimeout(debounceTimer);
   const mySeq = ++requestSeq;
+
+  const liveText = ctx.type === "standard" ? ctx.root.value : ctx.root.innerText;
+  const wordCount = liveText ? liveText.trim().split(/\s+/).filter(Boolean).length : 0;
+  const delay = wordCount > 4 ? API_DEBOUNCE_LONG_MS : API_DEBOUNCE_SHORT_MS;
 
   debounceTimer = setTimeout(async () => {
     const originalText = ctx.type === "standard" ? ctx.root.value : ctx.root.innerText;
     if (!originalText || originalText.trim().length < 4) return;
 
-    // 1) Correção local imediata da frase (palavras restantes + capitalização)
+    // 1) Correção local imediata da frase (palavras restantes + gírias + proteção de URLs/siglas)
     const locallyFixed = localDict.fixSentenceLocally(originalText);
     if (locallyFixed !== originalText) {
       const preview = locallyFixed.replace(/\s+/g, " ").trim();
-      showSentenceToast(preview, () => applyFullSentenceFix(ctx, locallyFixed));
+      showSentenceToast(preview, () => applyFullSentenceFix(ctx, locallyFixed, originalText));
     }
 
-    // 2) Refinamento gramatical completo via LanguageTool API (concordância, crase, regência)
+    // 2) Refinamento gramatical completo via LanguageTool API (com backoff no background.js)
     const matches = await checkGrammar(locallyFixed);
     if (mySeq !== requestSeq) return;
 
@@ -390,8 +442,8 @@ function scheduleSentenceCheck(ctx) {
     if (finalSentence === originalText) return;
 
     const preview = finalSentence.replace(/\s+/g, " ").trim();
-    showSentenceToast(preview, () => applyFullSentenceFix(ctx, finalSentence));
-  }, API_DEBOUNCE_MS);
+    showSentenceToast(preview, () => applyFullSentenceFix(ctx, finalSentence, originalText));
+  }, delay);
 }
 
 // Detecta toque simples em Ctrl (sem conflitar com Ctrl+C, Ctrl+V, Ctrl+A, Ctrl+Z)
@@ -446,7 +498,7 @@ document.addEventListener("input", (event) => {
   requestSeq++;
 
   if (ctx.type === "standard") {
-    tryInstantFixStandard(ctx.root);
+    tryInstantFixStandard(ctx.root, ctx.allowSingleLetter);
   } else {
     tryInstantFixRich(ctx.root);
   }
